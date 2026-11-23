@@ -13,6 +13,7 @@ module Lesson::Operation
       if params[:course_id].present?
         lessons = lessons.where(course_id: params[:course_id])
       end
+      lessons = lessons.where(status: "active") if current_user&.role&.name == "learner"
 
       ctx[:models] = lessons.to_a
     rescue StandardError => e
@@ -20,7 +21,7 @@ module Lesson::Operation
       false
     end
 
-    def set_response(ctx, params:, **)
+    def set_response(ctx, params:, current_user:,  **)
       models = ctx[:models]
       ctx[:response_data] = {
         course_id: params[:course_id],
@@ -34,9 +35,10 @@ module Lesson::Operation
             title: lesson.title,
             content_type: lesson.content_type,
             position: lesson.position,
+            status: lesson.status,
             total_pages: pages.size,
             lesson_pages: pages.map do |page|
-              { id: page.id, title: page.title, topic: page.topic, position: page.position }
+              { id: page.id, title: page.title, topic: page.topic, content: current_user&.learner? ? nil : page.content, metadata: page.metadata, position: page.position }
             end,
             created_at: lesson.created_at,
             updated_at: lesson.updated_at

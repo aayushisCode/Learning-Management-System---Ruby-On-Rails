@@ -20,17 +20,19 @@ module LessonProgressTracking
 
       def find_lesson(ctx, params:, user_course:, **)
         ctx[:lesson] = user_course.course.lessons
+                                  .where(status: "active")
                                   .includes(:lesson_pages)
                                   .find_by(id: params[:id])
 
-        return true if ctx[:lesson]
-
-        ctx[:error] = {
-          msg: "Lesson not found",
-          status: :not_found
-        }
-
-        false
+        unless ctx[:lesson]
+          ctx[:error] = { msg: "Lesson not found", status: :not_found }
+          return false
+        end
+        unless lesson_unlocked?(user_course, ctx[:lesson])
+          ctx[:error] = { msg: "Complete the previous course content before opening this lesson", status: :forbidden }
+          return false
+        end
+        true
       end
 
       def fetch_pages(ctx, lesson:, **)
@@ -190,6 +192,22 @@ module LessonProgressTracking
           lesson: lesson,
           page_number: page_number
         )
+      end
+
+      def lesson_unlocked?(user_course, lesson)
+        user_course.course.lessons.where(status: "active").order(:position).to_a
+          .take_while { |item| item.id != lesson.id }
+          .all? { |item| lesson_complete_for?(user_course, item) }
+      end
+
+      def lesson_complete_for?(user_course, lesson)
+        pages = lesson.lesson_pages.to_a
+        progress = user_course.user_lesson_progresses.find_by(lesson_id: lesson.id)
+        page_states = progress&.metadata&.fetch("pages", {}) || {}
+        return false unless pages.any? && pages.all? { |page| page_states.dig(page.id.to_s, "completed") == true }
+
+        quiz = lesson.quizzes.find { |item| item.quiz_type == "lesson" }
+        !quiz || user_course.user_quizzes.exists?(quiz_id: quiz.id, status: "submitted", result: "pass")
       end
     end
   end

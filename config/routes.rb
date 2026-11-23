@@ -25,7 +25,9 @@ Rails.application.routes.draw do
 end
 
     # Standalone resources
-    resources :users
+    resources :users do
+      patch :status, on: :member
+    end
     resources :lessons, only: [ :index, :show, :create, :update, :destroy ]
     resources :quizzes, only: [ :index, :show, :create, :update, :destroy ]
     resources :questions, only: [ :index, :show, :create, :update, :destroy ]

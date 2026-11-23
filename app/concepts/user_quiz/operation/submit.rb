@@ -46,7 +46,7 @@ module UserQuiz::Operation
     end
 
     def calculate_result(ctx, model:, **)
-      questions = model.quiz.questions
+      questions = model.quiz.questions.where(status: "active")
       total_marks = questions.sum(:marks).to_d
 
       correct_question_ids = UserOption
@@ -126,7 +126,11 @@ module UserQuiz::Operation
     def set_response(ctx, model:, **)
       ctx[:response_data] = {
         message: "Quiz submitted",
-        status: model.status
+        status: model.status,
+        result: model.result,
+        score: model.score,
+        total_marks: model.total_marks,
+        percentage: model.percentage
         # score: ctx[:score],
         # total_marks: ctx[:total_marks],
         # percentage: ctx[:percentage],

@@ -13,6 +13,8 @@ module Question::Operation
       questions = questions.where(quiz_id: params[:quiz_id]) if params[:quiz_id].present?
       questions = questions.where(course_id: params[:course_id]) if params[:course_id].present?
       questions = questions.where(category_id: params[:category_id]) if params[:category_id].present?
+      questions = questions.where(question_code: params[:question_code]) if params[:question_code].present?
+      questions = questions.where("question_code ILIKE ?", "%#{Question.sanitize_sql_like(params[:search].to_s)}%") if params[:search].present?
 
       ctx[:models] = questions.includes(:options).order(:position).to_a
       ctx[:response_data] = { data: serialized_questions(ctx[:models]) }
@@ -24,7 +26,7 @@ module Question::Operation
 
     def serialized_questions(models)
       models.as_json(
-        only: [:id, :category_id, :course_id, :quiz_id, :question_text, :question_type,
+        only: [:id, :question_code, :category_id, :course_id, :quiz_id, :question_text, :question_type,
           :correct_option_id, :marks, :position, :status, :created_at, :updated_at],
         include: { options: { only: [:id, :option_text, :position] } }
       )

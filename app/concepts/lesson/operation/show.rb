@@ -7,6 +7,12 @@ module Lesson::Operation
     step :set_response
 
     def find_user_course(ctx, params:, **)
+      # Learners must always enter lesson content through one of their own
+      # assignments. Staff can continue using the existing general lesson API.
+      if ctx[:current_user]&.learner? && params[:user_course_id].blank?
+        ctx[:error] = { msg: "Course assignment not found", status: :not_found }
+        return false
+      end
       return true if params[:user_course_id].blank?
 
       user_course = policy_scope_for(ctx, UserCourse)
@@ -19,11 +25,38 @@ module Lesson::Operation
 
       authorize_record(ctx, user_course, :show?)
       ctx[:user_course] = user_course
+      if ctx[:current_user]&.learner? && !lesson_unlocked?(user_course, params[:id])
+        ctx[:error] = { msg: "Complete the previous course content before opening this lesson", status: :forbidden }
+        return false
+      end
+      true
+    end
+
+    def lesson_unlocked?(user_course, lesson_id)
+      lessons = user_course.course.lessons.where(status: "active").order(:position).to_a
+      target_index = lessons.index { |lesson| lesson.id.to_s == lesson_id.to_s }
+      return false unless target_index
+
+      lessons.first(target_index).all? do |lesson|
+        lesson_complete_for?(user_course, lesson)
+      end
+    end
+
+    def lesson_complete_for?(user_course, lesson)
+      pages = lesson.lesson_pages.to_a
+      progress = user_course.user_lesson_progresses.find_by(lesson_id: lesson.id)
+      page_states = progress&.metadata&.fetch("pages", {}) || {}
+      return false unless pages.any? && pages.all? { |page| page_states.dig(page.id.to_s, "completed") == true }
+
+      quiz = lesson.quizzes.find { |item| item.quiz_type == "lesson" }
+      return true unless quiz
+
+      user_course.user_quizzes.exists?(quiz_id: quiz.id, status: "submitted", result: "pass")
     end
 
     def find_lesson(ctx, params:, user_course: nil, **)
       lesson_scope = if user_course
-                       user_course.course.lessons
+                       user_course.course.lessons.where(status: "active")
                      else
                        policy_scope_for(ctx, Lesson)
                      end
@@ -69,13 +102,14 @@ module Lesson::Operation
           title: lesson.title,
           content_type: lesson.content_type,
           position: lesson.position,
+          status: lesson.status,
           lesson_pages_count: pages.size,
           lesson_pages: pages.map do |page|
             {
               id: page.id,
               title: page.title,
               topic: page.topic,
-              content: page.content,
+              content: learner_page_content?(page, pages.to_a, progress, current_page),
               metadata: page.metadata,
               position: page.position,
               user_lesson_progress: {
@@ -110,8 +144,15 @@ module Lesson::Operation
       return user_course.current_page_number if user_course.current_lesson_id == lesson.id
       return unless user_course.current_lesson_id.nil?
 
-      first_lesson = user_course.course.lessons.order(:position).first
+      first_lesson = user_course.course.lessons.where(status: "active").order(:position).first
       1 if first_lesson&.id == lesson.id
+    end
+
+    def learner_page_content?(page, pages, progress, current_page)
+      return page.content unless progress || current_page
+
+      page_state = progress&.metadata&.dig("pages", page.id.to_s)
+      page.content if page_state&.fetch("completed", false) || current_page&.id == page.id
     end
 
     def quiz_payload(quiz, attempt)

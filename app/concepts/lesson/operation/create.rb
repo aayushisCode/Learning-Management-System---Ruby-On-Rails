@@ -13,7 +13,7 @@ module Lesson::Operation
 
     def build_lesson(ctx, params:, **)
       lesson_params = params.expect(
-        lesson: [:course_id, :title, :content_type, :position,
+        lesson: [:course_id, :title, :content_type, :position, :status,
           { lesson_pages_attributes: [[:id, :title, :topic, :content, :position, :_destroy, { metadata: {} }]] }]
       )
       ctx[:model].assign_attributes(lesson_params)
@@ -27,7 +27,7 @@ module Lesson::Operation
     end
 
     def set_response(ctx, **)
-      ctx[:response_data] = { data: ctx[:model] }
+      ctx[:response_data] = { data: ctx[:model].as_json(include: { lesson_pages: { only: [:id, :lesson_id, :title, :topic, :content, :metadata, :position] } }) }
       ctx[:status] = :created
     end
 

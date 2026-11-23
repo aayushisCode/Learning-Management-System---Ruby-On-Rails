@@ -17,6 +17,11 @@ class User < ApplicationRecord
   has_many :assigned_user_courses, class_name: "UserCourse", foreign_key: :assigned_by_id
 
   before_validation :normalize_email
+
+  def active_for_authentication?
+    super && active?
+  end
+
   validates :email, presence: true, uniqueness: { case_sensitive: false }, format: { with: URI::MailTo::EMAIL_REGEXP }
 
   validates :name, presence: true, length: { minimum: 2, maximum: 100 }

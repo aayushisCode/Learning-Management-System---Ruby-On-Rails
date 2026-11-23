@@ -21,15 +21,30 @@ module Quiz::Operation
       ctx[:model].assign_attributes(
         permitted_attributes(quiz_params)
       )
+      ctx[:question_ids] = params.require(:quiz)[:question_ids]
 
       true
     end
 
     def save_quiz(ctx, **)
-      unless ctx[:model].save
-        ctx[:errors] = ctx[:model].errors.full_messages
+      question_ids = Array(ctx[:question_ids]).reject(&:blank?)
+      if question_ids.uniq.size != question_ids.size
+        ctx[:errors] = ["Questions cannot be duplicated"]
         return false
       end
+      ActiveRecord::Base.transaction do
+        unless ctx[:model].save
+          ctx[:errors] = ctx[:model].errors.full_messages
+          raise ActiveRecord::Rollback
+        end
+        questions = Question.where(id: question_ids, course_id: ctx[:model].course_id, quiz_id: nil).order(:id).lock.to_a
+        if questions.size != question_ids.size
+          ctx[:errors] = ["Selected questions must be unassigned and belong to this course"]
+          raise ActiveRecord::Rollback
+        end
+        questions.each_with_index { |q, i| q.update!(quiz: ctx[:model], position: i + 1) }
+      end
+      return false if ctx[:errors]
 
       true
     end

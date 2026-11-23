@@ -13,6 +13,7 @@ class Lesson < ApplicationRecord
                                 allow_destroy: true
 
   validates :title, presence: true
+  validates :status, presence: true, inclusion: { in: %w[active inactive] }
 
   validates :position,
             presence: true,

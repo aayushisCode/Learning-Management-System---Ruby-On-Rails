@@ -14,6 +14,13 @@ module Api
       render_operation_error(result, default_status: :not_found)
     end
 
+    def status
+      result = run User::Operation::SetStatus do |result|
+        return render_operation_response(result)
+      end
+      render_operation_error(result, default_status: :not_found)
+    end
+
     def create
       result = run User::Operation::Create do |result|
         return render_operation_response(result)

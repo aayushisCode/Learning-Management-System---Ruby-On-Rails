@@ -4,17 +4,17 @@ module Progress
     def self.call(user_course:)
       course = user_course.course
 
-      lessons = course.lessons
+      lessons = course.lessons.where(status: "active")
                       .includes(:lesson_pages)
                       .order(:position)
                       .to_a
 
       progress_records = UserLessonProgress
-                           .where(user_course_id: user_course.id)
+                           .where(user_course_id: user_course.id, lesson_id: lessons.map(&:id))
                            .index_by(&:lesson_id)
 
       lesson_quizzes = course.quizzes
-                             .where(quiz_type: "lesson")
+                             .where(quiz_type: "lesson", lesson_id: lessons.map(&:id))
                              .index_by(&:lesson_id)
 
       final_quiz = course.quizzes.find_by(

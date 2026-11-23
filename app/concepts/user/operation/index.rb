@@ -6,8 +6,29 @@ module User::Operation
 
     def fetch_users(ctx, **)
       authorize_record(ctx, User, :index?)
-      ctx[:models] = policy_scope_for(ctx, User).to_a
-      ctx[:response_data] = { data: ctx[:models].as_json(only: [:id, :email, :role_id, :created_at, :updated_at]) }
+
+      users = policy_scope_for(ctx, User).includes(:role, :user_courses)
+
+      ctx[:response_data] = {
+        data: users.map do |user|
+          user.as_json(
+            only: [
+              :id,
+              :name,
+              :email,
+              :active,
+              :role_id,
+              :created_at,
+              :updated_at
+            ]
+          ).merge(
+            role_name: user.role&.name,
+            status: user.active? ? "active" : "inactive",
+            enrolled_course_count: user.user_courses.size
+          )
+        end
+      }
+
       ctx[:status] = :ok
       true
     rescue StandardError => e

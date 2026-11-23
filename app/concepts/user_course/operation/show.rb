@@ -47,13 +47,13 @@ module UserCourse::Operation
 
       quiz_status =
         if passed_attempt
-          "passed"
+          "Passed"
         elsif active_attempt
-          "in_progress"
+          "In Progress"
         elsif latest_attempt&.result == "fail"
-          "failed"
+          "Failed"
         else
-          "not_attempted"
+          "Not Started"
         end
 
       display_attempt = passed_attempt || latest_attempt

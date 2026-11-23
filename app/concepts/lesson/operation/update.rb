@@ -15,7 +15,7 @@ module Lesson::Operation
 
     def update_lesson(ctx, params:, **)
       lesson_params = params.expect(
-        lesson: [:course_id, :title, :content_type, :position,
+        lesson: [:course_id, :title, :content_type, :position, :status,
           { lesson_pages_attributes: [[:id, :title, :topic, :content, :position, :_destroy, { metadata: {} }]] }]
       )
       if ctx[:model].update(lesson_params)
@@ -29,7 +29,7 @@ module Lesson::Operation
     def set_response(ctx, **)
       ctx[:response_data] = {
         data: ctx[:model].as_json(
-          only: [:id, :course_id, :title, :content_type, :position, :created_at, :updated_at],
+          only: [:id, :course_id, :title, :content_type, :position, :status, :created_at, :updated_at],
           include: { lesson_pages: { only: [:id, :lesson_id, :title, :topic, :content, :metadata, :position] } }
         )
       }

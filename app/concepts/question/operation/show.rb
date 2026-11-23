@@ -10,7 +10,7 @@ module Question::Operation
       return false unless ctx[:model]
       authorize_record(ctx, ctx[:model], :show?)
       ctx[:response_data] = { data: ctx[:model].as_json(
-        only: [:id, :category_id, :course_id, :quiz_id, :question_text, :question_type,
+        only: [:id, :question_code, :category_id, :course_id, :quiz_id, :question_text, :question_type,
           :correct_option_id, :marks, :position, :status, :created_at, :updated_at],
         include: { options: { only: [:id, :option_text, :position] } }
       ) }

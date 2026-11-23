@@ -45,9 +45,9 @@ class UserCourse < ApplicationRecord
     pages = lesson&.lesson_pages&.order(:position)&.to_a || []
     page = pages[page_number - 1] if page_number.is_a?(Integer) && page_number.positive?
 
-    return resume_position_payload(lesson, page_number, page) if page && lesson.course_id == course_id
+    return resume_position_payload(lesson, page_number, page) if page && lesson.course_id == course_id && lesson.status == "active"
 
-    first_lesson = course.lessons.includes(:lesson_pages).order(:position).first
+    first_lesson = course.lessons.where(status: "active").includes(:lesson_pages).order(:position).first
     first_page = first_lesson&.lesson_pages&.first
     return nil unless first_lesson && first_page
 

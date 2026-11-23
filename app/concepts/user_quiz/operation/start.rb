@@ -40,19 +40,19 @@ module UserQuiz::Operation
         return false
       end
 
-      if active_attempt
-        ctx[:error] = {
-          msg: "You already have an active attempt for this quiz",
-          status: :conflict
-        }
-        return false
-      end
+      # if active_attempt
+      #   ctx[:error] = {
+      #     msg: "You already have an active attempt for this quiz",
+      #     status: :conflict
+      #   }
+      #   return false
+      # end
 
       case quiz.quiz_type
       when "lesson"
-        lesson = user_course.course.lessons.find_by(id: quiz.lesson_id)
+        lesson = user_course.course.lessons.where(status: "active").find_by(id: quiz.lesson_id)
 
-        unless lesson && lesson_content_completed?(user_course, lesson)
+        unless lesson && prior_lessons_completed?(user_course, lesson) && lesson_content_completed?(user_course, lesson)
           ctx[:error] = {
             msg: "Complete the lesson before starting its quiz",
             status: :unprocessable_entity
@@ -122,7 +122,7 @@ module UserQuiz::Operation
     private
 
     def all_lessons_completed?(user_course)
-      lessons = user_course.course.lessons.to_a
+      lessons = user_course.course.lessons.where(status: "active").to_a
 
       lessons.any? do |lesson|
         lesson_content_completed?(user_course, lesson)
@@ -148,13 +148,26 @@ module UserQuiz::Operation
       end
     end
 
+    def prior_lessons_completed?(user_course, lesson)
+      user_course.course.lessons.where(status: "active").order(:position)
+                  .take_while { |item| item.id != lesson.id }
+                  .all? { |item| lesson_completed_with_quiz?(user_course, item) }
+    end
+
+    def lesson_completed_with_quiz?(user_course, lesson)
+      return false unless lesson_content_completed?(user_course, lesson)
+
+      quiz = lesson.quizzes.find { |item| item.quiz_type == "lesson" }
+      !quiz || user_course.user_quizzes.exists?(quiz_id: quiz.id, status: "submitted", result: "pass")
+    end
+
     def all_lesson_quizzes_passed?(user_course)
       lesson_quiz_ids = user_course.course.quizzes
-                                   .where(quiz_type: "lesson")
+                                   .joins(:lesson)
+                                   .where(quiz_type: "lesson", lessons: { status: "active" })
                                    .pluck(:id)
 
-      lesson_quiz_ids.any? &&
-        lesson_quiz_ids.all? do |quiz_id|
+      lesson_quiz_ids.all? do |quiz_id|
           user_course.user_quizzes.exists?(
             quiz_id: quiz_id,
             status: "submitted",
@@ -172,6 +185,11 @@ end
       quiz = policy_scope_for(ctx, Quiz).find_by(id: params[:quiz_id])
       return missing_record(ctx, "Quiz not found") unless quiz
       authorize_record(ctx, quiz, :show?)
+
+      unless quiz.questions.where(status: "active").exists?
+        ctx[:error] = { msg: "This quiz has no active questions", status: :unprocessable_entity }
+        return false
+      end
 
       ctx[:user_course] = user_course
       ctx[:quiz] = quiz

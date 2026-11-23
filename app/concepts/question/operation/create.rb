@@ -22,7 +22,7 @@ module Question::Operation
 
     def question_json(question)
       question.as_json(
-        only: [:id, :category_id, :course_id, :quiz_id, :question_text, :question_type,
+        only: [:id, :question_code, :category_id, :course_id, :quiz_id, :question_text, :question_type,
           :correct_option_id, :marks, :position, :status, :created_at, :updated_at],
         include: { options: { only: [:id, :option_text, :position] } }
       )
@@ -30,13 +30,21 @@ module Question::Operation
 
     def build_question(ctx, params:, **)
       attributes = params.require(:question).permit(
-        :category_id, :course_id, :quiz_id, :question_text, :question_type,
+        :course_id, :quiz_id, :question_text, :question_type,
         :marks, :position, :status, :correct_option_position,
         options_attributes: [:option_text, :position]
       ).to_h.with_indifferent_access
 
       ctx[:options_attributes] = attributes.delete(:options_attributes)
       ctx[:correct_option_position] = attributes.delete(:correct_option_position)
+
+      course = Course.find_by(id: attributes[:course_id])
+      unless course
+        ctx[:error] = { msg: "Course not found", status: :not_found }
+        return false
+      end
+      attributes[:category_id] = course.category_id
+      attributes[:position] = nil if attributes[:quiz_id].blank?
 
       ctx[:model].assign_attributes(attributes)
 
@@ -46,11 +54,11 @@ module Question::Operation
     def validate_question_relationships(ctx, **)
       question = ctx[:model]
 
-      quiz = Quiz.find_by(id: question.quiz_id)
+      quiz = Quiz.find_by(id: question.quiz_id) if question.quiz_id.present?
       course = Course.find_by(id: question.course_id)
       category = Category.find_by(id: question.category_id)
 
-      unless quiz && course && category
+      unless (question.quiz_id.blank? || quiz) && course && category
         ctx[:error] = {
           msg: "Quiz, course or category not found",
           status: :not_found
@@ -58,7 +66,7 @@ module Question::Operation
         return false
       end
 
-      unless quiz.course_id == question.course_id
+      if quiz && quiz.course_id != question.course_id
         ctx[:error] = {
           msg: "Question course must match quiz course",
           status: :unprocessable_entity
@@ -89,22 +97,16 @@ module Question::Operation
         return false
       end
 
-      expected_count = case question.question_type
-      when "mcq" then 4
-      when "true_false" then 2
-      else
+      unless %w[mcq true_false].include?(question.question_type)
         ctx[:error] = {
           msg: "Question type must be mcq or true_false",
           status: :unprocessable_entity
         }
         return false
       end
-
+      expected_count = question.question_type == "mcq" ? 4 : 2
       unless options.size == expected_count
-        ctx[:error] = {
-          msg: "#{question.question_type} must have exactly #{expected_count} options",
-          status: :unprocessable_entity
-        }
+        ctx[:error] = { msg: "#{question.question_type} questions must have exactly #{expected_count} options", status: :unprocessable_entity }
         return false
       end
 
@@ -116,20 +118,6 @@ module Question::Operation
           status: :unprocessable_entity
         }
         return false
-      end
-
-      if question.question_type == "true_false"
-        option_texts = options.map do |option|
-          option[:option_text].to_s.strip.downcase
-        end
-
-        unless option_texts.sort == %w[false true]
-          ctx[:error] = {
-            msg: "true_false options must be True and False",
-            status: :unprocessable_entity
-          }
-          return false
-        end
       end
 
       correct_position = Integer(

@@ -2,15 +2,23 @@ class ApplicationController < ActionController::API
   include Pundit::Authorization
 
   before_action :authenticate_user!
+  before_action :ensure_active_user!
 
   rescue_from Pundit::NotAuthorizedError,
               with: :user_not_authorized
 
   private
 
+  def ensure_active_user!
+    return if current_user&.active?
+
+    head :unauthorized
+  end
+
   # trailblazer-rails supplies params by default; current_user is the only
   # request dependency it does not expose to operations.
-  def _run_options(context)
+  #_run_options is to pass current_user from controllers to operations
+    def _run_options(context)
     context.merge(current_user: current_user)
   end
 

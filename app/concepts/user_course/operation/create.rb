@@ -166,10 +166,10 @@ module UserCourse::Operation
             due_date: 30.days.from_now.to_date,
             progress_percentage: 0,
             completed_lessons: 0,
-            total_lessons: course.lessons.size
+            total_lessons: course.lessons.where(status: "active").count
           )
 
-          course.lessons.each do |lesson|
+          course.lessons.where(status: "active").each do |lesson|
             assignment.user_lesson_progresses.create!(
               lesson: lesson,
               status: "not_started",

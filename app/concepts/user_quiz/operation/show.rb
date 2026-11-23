@@ -20,6 +20,10 @@ module UserQuiz::Operation
         started_at: attempt.started_at, submitted_at: attempt.submitted_at,
         answers: attempt.user_options.as_json(only: [:id, :question_id, :option_id])
       }
+      ctx[:response_data][:questions] = attempt.quiz.questions.where(status: "active").order(:position).includes(:options).as_json(
+        only: [:id, :question_code, :question_text, :question_type, :marks, :position],
+        include: { options: { only: [:id, :option_text, :position] } }
+      )
       ctx[:status] = :ok
     end
   end

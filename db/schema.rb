@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_19_143000) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_21_150000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -19,7 +19,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_19_143000) do
     t.text "description"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "question_code_prefix", null: false
     t.index "lower((category_name)::text)", name: "index_categories_on_lower_category_name", unique: true
+    t.index ["question_code_prefix"], name: "index_categories_on_question_code_prefix", unique: true
   end
 
   create_table "courses", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -56,9 +58,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_19_143000) do
     t.integer "position", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "status", default: "active", null: false
     t.index ["course_id", "position"], name: "index_lessons_on_course_and_position", unique: true
     t.index ["course_id"], name: "index_lessons_on_course_id"
+    t.index ["status"], name: "index_lessons_on_status"
     t.check_constraint "\"position\" > 0", name: "lessons_valid_position"
+    t.check_constraint "status::text = ANY (ARRAY['active'::character varying, 'inactive'::character varying]::text[])", name: "lessons_valid_status"
   end
 
   create_table "options", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -75,19 +80,21 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_19_143000) do
   create_table "questions", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.uuid "category_id", null: false
     t.uuid "course_id", null: false
-    t.uuid "quiz_id", null: false
+    t.uuid "quiz_id"
     t.text "question_text", null: false
     t.string "question_type", null: false
     t.uuid "correct_option_id"
     t.float "marks", null: false
-    t.integer "position", null: false
+    t.integer "position"
     t.string "status", default: "active", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "question_code", null: false
     t.index ["category_id"], name: "index_questions_on_category_id"
     t.index ["correct_option_id"], name: "index_questions_on_correct_option_id"
     t.index ["course_id"], name: "index_questions_on_course_id"
-    t.index ["quiz_id", "position"], name: "index_questions_on_quiz_id_and_position", unique: true
+    t.index ["question_code"], name: "index_questions_on_question_code", unique: true
+    t.index ["quiz_id", "position"], name: "index_questions_on_quiz_id_and_position", unique: true, where: "(quiz_id IS NOT NULL)"
     t.index ["quiz_id"], name: "index_questions_on_quiz_id"
     t.check_constraint "\"position\" > 0", name: "questions_valid_position"
     t.check_constraint "marks > 0::double precision", name: "questions_valid_marks"
@@ -215,6 +222,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_19_143000) do
     t.string "jti", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.boolean "active", default: true, null: false
     t.index ["email"], name: "index_users_on_email", unique: true
     t.index ["jti"], name: "index_users_on_jti", unique: true
     t.index ["reset_password_token"], name: "index_users_on_reset_password_token", unique: true

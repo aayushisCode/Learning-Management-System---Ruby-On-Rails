@@ -38,6 +38,7 @@ class LessonPolicy < ApplicationPolicy
       elsif learner?
         scope.joins(course: :user_courses)
              .where(user_courses: { user_id: user.id })
+             .where(status: "active")
              .distinct
       else
         scope.none
